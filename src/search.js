@@ -121,7 +121,7 @@ async function loadIndex() {
   const s = await stat(INDEX_FILE);
   if (cache && cache.mtimeMs === s.mtimeMs) return cache;
   const parsed = JSON.parse(await readFile(INDEX_FILE, "utf8"));
-  cache = { mtimeMs: s.mtimeMs, version: parsed.version ?? 1, docs: parsed.docs ?? [] };
+  cache = { mtimeMs: s.mtimeMs, version: parsed.version ?? 1, builtAt: parsed.builtAt ?? null, docs: parsed.docs ?? [] };
   return cache;
 }
 
@@ -343,8 +343,10 @@ export async function searchIndex(query, keywords = [], { pinnedPageIds = null }
 }
 
 /**
- * 인덱스가 없으면 백그라운드로 만들고, 이후 주기적으로 갱신.
+ * 인덱스가 없거나 오래됐으면 백그라운드로 만들고, 이후 주기적으로 갱신.
  * 주기는 INDEX_REFRESH_HOURS 환경변수 (기본 24시간, 0이면 자동 갱신 끔).
+ * setInterval은 프로세스가 살아 있는 동안만 돌기 때문에, 재시작이 갱신 주기보다 잦으면
+ * 정기 갱신이 한 번도 걸리지 않는다. 그래서 기동 시 builtAt 경과 시간도 함께 확인한다.
  */
 export function startIndexScheduler({ log = console.log } = {}) {
   const hours = Number(process.env.INDEX_REFRESH_HOURS ?? 24);
@@ -365,6 +367,15 @@ export function startIndexScheduler({ log = console.log } = {}) {
     if (!existing || existing.version !== INDEX_VERSION) {
       log("[인덱스] 검색 인덱스를 새로 만들어요 (수십 분 소요, 완성 전까지는 기존 인덱스/키워드 검색으로 답변)");
       await run("최초 구축");
+    } else if (hours > 0) {
+      // 갱신을 꺼둔 경우(hours === 0)에는 오래됐어도 손대지 않는다.
+      const builtAt = Date.parse(existing.builtAt ?? "");
+      const ageHours = Number.isNaN(builtAt) ? Infinity : (Date.now() - builtAt) / 3600000;
+      if (ageHours >= hours) {
+        const age = ageHours === Infinity ? "구축 시각 불명" : `${Math.floor(ageHours)}시간 경과`;
+        log(`[인덱스] 인덱스가 오래됐어요 (${age}) — 백그라운드로 갱신합니다`);
+        await run("기동 시 갱신");
+      }
     }
     if (hours > 0) {
       setInterval(() => run("정기 갱신"), hours * 3600 * 1000);
