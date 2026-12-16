@@ -2,8 +2,18 @@ import OpenAI from "openai";
 import { TEAMS, describeTeam } from "./teams.js";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const MODEL = process.env.OPENAI_MODEL || "gpt-6-luna";
 const EMBEDDING_MODEL = process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small";
+
+// gpt-4o 계열 같은 구형 모델만 temperature / max_tokens를 받는다.
+// 추론형 모델(gpt-5 이후, o 시리즈)은 max_completion_tokens를 쓰고, 그 한도에 추론 토큰까지 포함되므로
+// 출력 한도에 여유를 두고 추론 강도는 낮게 둔다.
+const IS_LEGACY_MODEL = /^gpt-4/.test(MODEL);
+
+function generationParams({ temperature, maxTokens }) {
+  if (IS_LEGACY_MODEL) return { temperature, max_tokens: maxTokens };
+  return { max_completion_tokens: maxTokens + 2000, reasoning_effort: "low" };
+}
 
 /**
  * 텍스트 배열을 임베딩 벡터로 변환 (의미 기반 검색용).
@@ -26,8 +36,7 @@ export async function embedTexts(texts) {
 export async function analyzeQuestion(question, history = "") {
   const res = await openai.chat.completions.create({
     model: MODEL,
-    temperature: 0,
-    max_tokens: 120,
+    ...generationParams({ temperature: 0, maxTokens: 120 }),
     response_format: { type: "json_object" },
     messages: [
       {
@@ -155,8 +164,7 @@ export async function generateAnswer(question, docs, history = "", { personalInf
 
   const res = await openai.chat.completions.create({
     model: MODEL,
-    temperature: 0.3,
-    max_tokens: 800,
+    ...generationParams({ temperature: 0.3, maxTokens: 800 }),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       {

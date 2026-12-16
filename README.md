@@ -57,7 +57,7 @@ npm start
 ## 비용
 
 - 노션 API: 무료
-- OpenAI: 기본 모델 `gpt-4o-mini` 기준 질문당 약 1~3원 수준. `.env`의 `OPENAI_MODEL`로 변경 가능.
+- OpenAI: 기본 모델 `gpt-6-luna` 사용 (gpt-4o-mini는 2027년 1월 종료 예정). `.env`의 `OPENAI_MODEL`로 변경 가능.
 - 인덱스 구축(임베딩): 전체 문서 기준 수십 원 수준, 갱신 시엔 변경분만이라 사실상 무료.
 
 ## 구조
